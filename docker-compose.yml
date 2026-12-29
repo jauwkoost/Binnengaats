@@ -1,0 +1,11 @@
+services:
+  binnengaats:
+    build: .
+    container_name: binnengaats
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports: ["127.0.0.1:${BINNENGAATS_POORT:-8771}:3000"]
+    volumes: ["gegevens:/data"]
+volumes:
+  gegevens:

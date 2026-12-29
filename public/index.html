@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<title>Binnengaats</title>
+<meta name="description" content="Volg de Urker vloot op de zeekaart en zie wanneer jouw schip binnengaats is.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f8f6" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#0b1c24" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="app.webmanifest"><link rel="icon" href="icoon.svg"><link rel="apple-touch-icon" href="icoon-180.png">
+<meta name="apple-mobile-web-app-title" content="Binnengaats">
+<style>
+@font-face{font-family:"Sofia Sans";src:url(fonts/sofia.woff2);font-weight:100 900;font-display:swap}
+@font-face{font-family:"Sofia Sans";src:url(fonts/sofia-schuin.woff2);font-weight:100 900;font-style:italic;font-display:swap}
+@font-face{font-family:"Sofia Sans Extra Condensed";src:url(fonts/sofia-smal.woff2);font-weight:800;font-display:swap}
+:root{color-scheme:light dark;
+--zee:light-dark(#f4f8f6,#0b1c24);--ondiep:light-dark(#b9dde9,#15404f);--land:light-dark(#efd07c,#6b5a2a);--landlijn:light-dark(#8a6a1e,#b79a4d);
+--ink:light-dark(#14252d,#e2ece9);--zacht:light-dark(#4b626c,#9db4ba);--lijn:light-dark(#d3dfe0,#25414c);--vlak:light-dark(#fff,#10262f);
+--mag:light-dark(#b0116c,#ff7cc0);--opmag:light-dark(#fff,#2a0319)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--zee);color:var(--ink);font:400 16px/1.45 "Sofia Sans",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:start}
+:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:750;line-height:1.08;letter-spacing:-.015em;text-wrap:balance}
+.reg{white-space:nowrap;font:800 22px/1 "Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
+.t{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#kaart{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.merk{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:16px;display:flex;align-items:center;gap:9px;font-weight:750;font-size:21px;letter-spacing:-.02em;pointer-events:none;background:var(--vlak);border:1px solid var(--lijn);border-radius:4px;height:46px;padding:0 13px 0 10px}
+.merk svg{width:25px;height:25px}
+.zoom{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:grid;background:var(--vlak);border:1px solid var(--lijn);border-radius:4px}
+.zoom button{width:44px;height:44px;display:grid;place-items:center}.zoom button+button{border-top:1px solid var(--lijn)}
+.zoom svg{width:18px;stroke:currentColor;stroke-width:2;fill:none}
+</style>
+<canvas id="kaart" aria-label="Zeekaart met de schepen"></canvas>
+<div class="merk"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 27V13a13 13 0 0 1 9-12v9a6 6 0 0 0-3 5v12zM28 27V13A13 13 0 0 0 19 1v9a6 6 0 0 1 3 5v12z" fill="var(--ink)"/><path d="M11.500 16h7l-1.200 8h-4.600z" fill="var(--mag)"/></svg>Binnengaats</div>
+<div class="zoom"><button id="in" aria-label="Inzoomen"><svg viewBox="0 0 18 18"><path d="M9 2v14M2 9h14"/></svg></button><button id="uit" aria-label="Uitzoomen"><svg viewBox="0 0 18 18"><path d="M2 9h14"/></svg></button><button id="heel" aria-label="Hele vloot in beeld"><svg viewBox="0 0 18 18"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button></div>
+
+<style>
+#blad{position:fixed;inset:auto 0 0;height:var(--h,54%);background:var(--vlak);border-top:1px solid var(--lijn);display:flex;flex-direction:column;transition:height .28s cubic-bezier(.2,.8,.2,1)}
+#blad.sleept{transition:none}
+#greep{height:26px;flex:none;display:grid;place-items:center;touch-action:none;cursor:ns-resize;width:100%}
+#greep i{width:44px;height:3px;background:var(--zacht);opacity:.55}
+#rol{overflow-y:auto;flex:1;padding:2px 16px calc(24px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+.kop{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
+h1{font-size:27px}
+.vb{font-size:14px;color:var(--zacht);margin-top:5px}
+#speel{flex:none;width:48px;height:48px;border-radius:50%;background:var(--mag);color:var(--opmag);display:grid;place-items:center}
+#speel svg{width:18px;fill:currentColor}
+.week{position:relative;margin:14px 0 4px;height:78px}
+.week svg{position:absolute;inset:0 0 20px;width:100%;height:58px;display:block}
+.week .dag{position:absolute;bottom:0;font-size:13px;color:var(--zacht);transform:translateX(-50%)}
+.week input{position:absolute;inset:0 0 20px;width:100%;height:58px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:ew-resize}
+.week input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:58px;background:linear-gradient(var(--mag),var(--mag)) center/3px 100% no-repeat,radial-gradient(circle at 50% 100%,var(--mag) 0 8px,transparent 8.500px)}
+.week input::-moz-range-thumb{width:22px;height:58px;border:0;border-radius:0;background:linear-gradient(var(--mag),var(--mag)) center/3px 100% no-repeat}
+.keus{display:flex;gap:17px;border-bottom:1px solid var(--lijn);margin:10px -16px 0;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.keus button{flex:none;height:46px;color:var(--zacht);font-weight:500;border-bottom:3px solid transparent}
+.keus [aria-pressed=true]{color:var(--ink);font-weight:750;border-color:var(--mag)}
+#zoek{width:100%;height:46px;border:0;border-bottom:1px solid var(--lijn);background:none;border-radius:0;outline-offset:-3px}
+#zoek::placeholder{color:var(--zacht)}
+.schip{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:13px;align-items:center;width:100%;padding:12px 0;border-bottom:1px solid var(--lijn)}
+.boeg{height:34px;padding:0 20px 0 10px;display:grid;align-items:center;color:#fff;clip-path:polygon(0 0,100% 0,86% 100%,3% 100%);border-bottom:6px solid #9c2f28}
+.schip b{display:block;font-weight:650;line-height:1.2}.schip small{font-size:14px;color:var(--zacht);display:block;line-height:1.3}
+.aan{text-align:end}.aan b{font-size:21px;font-weight:750;letter-spacing:-.01em}
+.leeg{padding:22px 0;color:var(--zacht);max-width:38ch}
+@media(min-width:760px){#blad{inset:0 auto 0 0;width:384px;height:auto!important;border:0;border-right:1px solid var(--lijn)}#greep{display:none}#rol{padding-top:22px}.merk{left:404px}h1{font-size:30px}}
+</style>
+<main id="blad"><button id="greep" aria-label="Paneel groter of kleiner maken"><i></i></button><div id="rol">
+<section id="lijst">
+ <div class="kop"><div><h1 id="titel"></h1><p class="vb" id="bijschrift"></p></div><button id="speel" aria-label="Week afspelen"></button></div>
+ <div class="week"><svg id="golf" preserveAspectRatio="none" aria-hidden="true"></svg><input id="tijd" type="range" min="0" max="168" step="0.0833" aria-label="Moment in de week"><div id="dagen"></div></div>
+ <div class="keus" id="keus"></div>
+ <input id="zoek" type="search" placeholder="Zoek op nummer of naam" aria-label="Zoek op nummer of naam" autocomplete="off">
+ <div id="rijen"></div><p class="vb" id="bron" style="padding-top:16px"></p>
+</section>
+<style>
+.terug{height:44px;display:flex;align-items:center;gap:8px;color:var(--zacht);font-weight:500}.terug svg{width:16px;fill:none;stroke:currentColor;stroke-width:2}
+.plaat{margin:0 -16px;background:var(--ondiep);display:block;overflow:hidden}.plaat svg{display:block;width:100%;height:auto}
+.naam{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 12px}
+h2{font-size:27px}.naam p{color:var(--zacht);margin-top:3px}
+.volg{flex:none;height:44px;padding:0 18px;border-radius:4px;background:var(--mag);color:var(--opmag);font-weight:650}
+.volg[aria-pressed=true]{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.500px var(--ink)}
+.thuis{border-block:1px solid var(--lijn);padding:14px 0;display:grid;grid-template-columns:auto 1fr;gap:2px 16px;align-items:center}
+.thuis strong{font-size:50px;line-height:1;font-weight:750;letter-spacing:-.03em;grid-row:span 2}
+.thuis span{align-self:end;font-weight:650;line-height:1.2}.thuis small{align-self:start;font-size:14px;color:var(--zacht);line-height:1.3}
+.reis{list-style:none;margin:16px 0 4px;padding:0}
+.reis li{display:grid;grid-template-columns:72px 14px 1fr;gap:12px;padding-bottom:15px;position:relative;line-height:1.3}
+.reis li::after{content:"";position:absolute;left:90px;top:14px;bottom:-3px;width:2px;background:var(--lijn)}.reis li:last-child::after{display:none}
+.reis i{width:12px;height:12px;border-radius:50%;border:2px solid var(--zacht);margin:4px 1px;background:var(--vlak);z-index:1}
+.reis .was i{background:var(--mag);border-color:var(--mag)}.reis .was::after{background:var(--mag)}.reis span:first-child{color:var(--zacht);white-space:nowrap;font-size:15px}
+h3{font-size:18px;font-weight:750;margin:12px 0 2px}
+.duw{padding:12px 0;color:var(--zacht);line-height:1.4}.duw button{display:block;margin-top:10px}
+a{color:inherit}
+.sein{display:flex;justify-content:space-between;align-items:center;min-height:50px;border-bottom:1px solid var(--lijn);gap:12px;cursor:pointer}
+.sein input{appearance:none;-webkit-appearance:none;width:46px;height:26px;border-radius:13px;background:var(--lijn);position:relative;margin:0;flex:none;cursor:pointer;box-shadow:inset 0 0 0 1px var(--zacht)}
+.sein input::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:var(--zacht);top:4px;left:4px;transition:left .15s}
+.sein input:checked{background:var(--mag);box-shadow:none}.sein input:checked::after{left:24px;background:var(--opmag)}
+#bericht{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:16px;right:68px;max-width:400px;background:var(--ink);color:var(--vlak);padding:12px 14px;border-radius:4px;display:none;gap:12px;align-items:center;line-height:1.3}
+#bericht.op{display:flex}#bericht small{display:block;opacity:.8;font-size:14px}
+@media(min-width:760px){#bericht{left:404px}}
+</style>
+<section id="een" hidden></section>
+</div></main>
+<div id="bericht" role="status"></div>
+
+<script src="kust.js"></script><script src="havens.js"></script>
+<script>{
+const $=i=>document.getElementById(i),kaart=$('kaart'),c=kaart.getContext('2d'),R=Math.PI/180;
+const my=la=>-Math.log(Math.tan(Math.PI/4+la*R/2))/R;
+const{HAVEN,mijl,naar}=HAVENS,ECHT='echt'in document.documentElement.dataset;
+const veilig=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mix=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+
+const GROND={'Friese Front':[4.75,53.85],'Oestergronden':[4.5,54.5],'Doggersbank':[2.9,54.75],'Klaverbank':[3.15,54.08],'Bruine Bank':[3.35,52.75],'Duitse Bocht':[6.9,54.3]};
+const V=[ // nummer, naam, romp, haven, visgrond, vertrek, aankomst, knopen, tuig, lengte
+['UK 511','Morgenster','#17356b','Harlingen','Oestergronden',1,108.35,10.5,'Twinrig',40],
+['UK 527','Jonge Harmen','#1d1f22','Urk','Friese Front',0.5,110.6,10,'Flyshoot',34],
+['UK 534','Ebenhaëzer','#0f5a4a','Den Helder','Bruine Bank',2,105.2,11,'Boomkor',42],
+['UK 548','Drie Gebroeders','#7a1f26','Harlingen','Klaverbank',0,106.7,10.5,'Twinrig',38],
+['UK 552','Noorderlicht','#1c5f93','Eemshaven','Duitse Bocht',3,107.4,10,'Boomkor',41],
+['UK 563','Hoop doet Leven','#17356b','IJmuiden','Bruine Bank',1.5,101.5,10.5,'Boomkor',40],
+['UK 569','Aaltje Maria','#1d1f22','Harlingen','Doggersbank',0.3,121.5,10,'Twinrig',42],
+['UK 576','Vrouwe Lubbigje','#0f5a4a','Lauwersoog','Friese Front',4,87.5,9.5,'Garnalen',24],
+['UK 582','Zeldenrust','#1c5f93','Den Helder','Klaverbank',1,111.8,10.5,'Flyshoot',36],
+['UK 587','Goede Verwachting','#7a1f26','Harlingen','Friese Front',2.5,100.6,10,'Twinrig',33],
+['UK 591','Nieuwe Dageraad','#17356b','Eemshaven','Oestergronden',2,113.3,11,'Boomkor',42],
+['UK 598','Klaas Senior','#1d1f22','Urk','',null,null,0,'Garnalen',22]];
+/* Elk schip: p = spoor [uur,lengte,breedte], log = [uur,staat,haven], eta. Uren tellen vanaf middernacht aan het begin van de tijdbalk. */
+const voorbeeld=()=>V.map((v,i)=>{const[nr,naam,kleur,haven,grond,dep,arr,kn,tuig,len]=v,H=HAVEN[haven],s={id:nr.replace(' ','').toLowerCase(),nr,naam,kleur,grond,tuig,len,p:[],log:[[-99,'binnen',haven]]};
+ if(dep==null){s.p=[[-99,...H.p]];return s}
+ let z=i*7919+13;const rnd=()=>(z=(z*16807)%2147483647)/2147483647-.5;
+ const g=GROND[grond],pt=()=>[g[0]+rnd()*.75,g[1]+rnd()*.42],uit=[H.p,...H.r,pt()],eind=pt(),thuis=[eind,...H.r.slice().reverse(),H.p];
+ let t=dep;s.p.push([t,...uit[0]]);
+ for(let k=1;k<uit.length;k++){t+=mijl(uit[k-1],uit[k])/kn;s.p.push([t,...uit[k]])}
+ const vis=t;let d=0;for(let k=1;k<thuis.length;k++)d+=mijl(thuis[k-1],thuis[k]);
+ const keer=arr-d/kn;const n=Math.max(2,Math.round((keer-t)/3.2));
+ const w=rnd()*3,b0=uit[uit.length-1];for(let k=1;k<n;k++){const m=mix(b0,eind,k/n),z=(k%2?.2:-.2);s.p.push([t+(keer-t)*k/n,m[0]+Math.cos(w)*z*1.6+rnd()*.05,m[1]+Math.sin(w)*z+rnd()*.03])}
+ t=keer;s.p.push([t,...eind]);
+ for(let k=1;k<thuis.length;k++){t+=mijl(thuis[k-1],thuis[k])/kn;s.p.push([t,...thuis[k]])}
+ s.log.push([dep,'uit',haven],[vis,'vist',haven],[keer,'thuis',haven],[arr,'binnen',haven]);return s});
+const pos=(s,t)=>{const p=s.p;if(t<=p[0][0])return[p[0][1],p[0][2]];const l=p[p.length-1];if(t>=l[0])return[l[1],l[2]];let a=0,b=p.length-1;while(b-a>1){const m=a+b>>1;p[m][0]<=t?a=m:b=m}return mix([p[a][1],p[a][2]],[p[b][1],p[b][2]],(t-p[a][0])/(p[b][0]-p[a][0]||1))};
+const ix=(s,t)=>{let i=s.log.length-1;while(i>0&&s.log[i][0]>t)i--;return i};
+const staat=(s,t)=>s.log[ix(s,t)][1],hv=(s,t)=>{for(let i=ix(s,t);i>=0;i--)if(s.log[i][2])return s.log[i][2];return''};
+const aank=(s,t)=>{const i=ix(s,t),n=s.log[i+1];return s.log[i][1]!=='thuis'?null:n&&n[1]==='binnen'?n[0]:s.eta??null};
+const begin=(s,t)=>{let i=ix(s,t);while(i>0&&s.log[i-1][1]!=='binnen')i--;return i};
+/* Landontvangers horen niet alles: ver op zee geldt de laatst bekende plek */
+const hoor=p=>!(p[1]>54.42&&p[0]<4.9);
+const laatst=(s,t)=>{if(ECHT){let i=s.p.length-1;while(i>0&&s.p[i][0]>t)i--;return Math.min(t,i===s.p.length-1?s.p[i][0]:s.p[i+1][0]-s.p[i][0]>2.2?s.p[i][0]:t)}let u=t;while(u>s.log[0][0]&&staat(s,u)!=='binnen'&&!hoor(pos(s,u)))u-=.25;return u};
+const STIL=ECHT?.75:.3;
+
+const DAG=['maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag','zondag'];
+let VLOOT=[],NUL=0,D0=0,SPAN=132,MAX=132;
+const klok=t=>{const m=Math.round(t*60);return String(((Math.floor(m/60)%24)+24)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const dag=t=>DAG[((D0+Math.floor(Math.round(t*60)/1440))%7+7)%7],kort=t=>dag(t).slice(0,2);
+const wanneer=t=>(dag(t)===dag(T)?'':kort(t)+' ')+klok(t);
+const duur=u=>{const m=Math.round(u*60),h=Math.floor(m/60);return h?h+' uur'+(m%60?' '+m%60:''):m+' min'};
+const tel=['Geen','Eén','Twee','Drie','Vier','Vijf','Zes','Zeven','Acht','Negen','Tien','Elf','Twaalf'],aantal=n=>tel[n]||String(n);
+const te=h=>(h==='Urk'?'op ':'in ')+h;
+
+let hoogte=54,T=104.2,sel=null,keus='thuis',speelt=false,volg=new Set(ECHT?[]:['uk511','uk527']),sein={};
+const SEIN=[['keer','Als hij op huis aan gaat'],['uur','Een uur voor de kade'],['kade','Als hij binnengaats is']];
+try{const o=JSON.parse(localStorage.binnengaats||'null');if(o){volg=new Set(o.volg);sein=o.sein||{}}}catch(e){}
+const bewaar=()=>{try{localStorage.binnengaats=JSON.stringify({volg:[...volg],sein})}catch(e){}};
+const seinen=s=>sein[s.id]||(sein[s.id]={keer:true,uur:true,kade:true});
+const levend=()=>VLOOT.filter(s=>s.log[0][0]<=T);
+
+/* ---- kaart ---- */
+const land=new Path2D;for(const r of KUST){let x=0,y=0;for(let i=0;i<r.length;i+=2){x+=r[i];y+=r[i+1];i?land.lineTo(x/2000,my(y/2000)):land.moveTo(x/2000,my(y/2000))}land.closePath()}
+let W=0,H=0,k=90,cx=4.9,cy=my(53.6),kl={};
+const S=p=>[(p[0]-cx)*k+W/2,(my(p[1])-cy)*k+H/2];
+const kleuren=()=>{const e=document.createElement('i');document.body.append(e);for(const n of['zee','ondiep','land','landlijn','ink','zacht','mag','vlak']){e.style.color=`var(--${n})`;kl[n]=getComputedStyle(e).color}e.remove()};
+const vrij=()=>innerWidth>=760?{x:384,y:0,w:W-384,h:H}:{x:0,y:50,w:W,h:Math.max(140,H*(1-Math.min(hoogte,60)/100)-50)};
+const pas=(pts,marge=44)=>{const xs=pts.map(p=>p[0]),ys=pts.map(p=>my(p[1])),v=vrij(),a=Math.min(...xs),b=Math.max(...xs),d=Math.min(...ys),e=Math.max(...ys);
+ k=Math.min(900,Math.max(28,Math.min((v.w-2*marge)/(b-a||.01),(v.h-2*marge)/(e-d||.01))));cx=(a+b)/2-(v.x+v.w/2-W/2)/k;cy=(d+e)/2-(v.y+v.h/2-H/2)/k;teken()};
+const heel=()=>pas([[3,52.55],[7.1,54.55]],22);
+const tekst=(s,x,y,f,kleur,rand=kl.zee,al='left')=>{c.font=f;c.textAlign=al;c.lineJoin='round';c.lineWidth=4;c.strokeStyle=rand;c.strokeText(s,x,y);c.fillStyle=kleur;c.fillText(s,x,y)};
+const F='"Sofia Sans",sans-serif';
+function roos(x,y,r){c.save();c.translate(x,y);c.strokeStyle=c.fillStyle=kl.mag;c.globalAlpha=.42;c.lineWidth=.8;
+ for(const q of[1,.8])c.beginPath(),c.arc(0,0,r*q,0,7),c.stroke();
+ for(let a=0;a<360;a+=5){const l=a%30?a%10?.95:.91:.8;c.beginPath();c.moveTo(Math.sin(a*R)*r,-Math.cos(a*R)*r);c.lineTo(Math.sin(a*R)*r*l,-Math.cos(a*R)*r*l);c.stroke()}
+ c.beginPath();c.moveTo(0,-r*.74);c.lineTo(r*.07,0);c.lineTo(0,r*.74);c.lineTo(-r*.07,0);c.closePath();c.stroke();c.beginPath();c.moveTo(0,-r*.74);c.lineTo(r*.07,0);c.lineTo(-r*.07,0);c.fill();
+ c.beginPath();c.moveTo(-r*.74,0);c.lineTo(r*.74,0);c.stroke();c.font=`600 ${r*.2}px ${F}`;c.textAlign='center';c.fillText('N',0,-r*1.08);c.restore()}
+const richt=(s,u)=>{for(const d of[.05,.4,1.5]){const n=pos(s,u+d);if(mijl(n,pos(s,u))>.02)return n}const p=pos(s,u);for(const d of[.4,1.5,5]){const o=pos(s,u-d);if(mijl(o,p)>.02)return[2*p[0]-o[0],2*p[1]-o[1]]}return[p[0],p[1]+.01]};
+let raak=[];
+function teken(){if(!W)return;cx=Math.max(-1,Math.min(9,cx));cy=Math.max(my(57),Math.min(my(51.3),cy));const d=devicePixelRatio||1;c.setTransform(d,0,0,d,0,0);c.fillStyle=kl.zee;c.fillRect(0,0,W,H);
+ const zet=()=>{c.save();c.translate(W/2-cx*k,H/2-cy*k);c.scale(k,k)};
+ zet();c.lineJoin='round';c.strokeStyle=kl.ondiep;for(const[a,w]of[[.4,.3],[.55,.17],[1,.075]]){c.globalAlpha=a;c.lineWidth=w;c.stroke(land)}c.globalAlpha=1;c.restore();
+ // gradennet
+ c.strokeStyle=kl.zacht;c.lineWidth=.5;c.globalAlpha=.35;const st=k>300?.25:k>110?.5:1;
+ for(let x=-4;x<=11;x+=st){const X=S([x,53])[0];c.beginPath();c.moveTo(X,0);c.lineTo(X,H);c.stroke()}
+ for(let y=50;y<=59;y+=st){const Y=S([4,y])[1];c.beginPath();c.moveTo(0,Y);c.lineTo(W,Y);c.stroke()}c.globalAlpha=1;
+ roos(...S([5.95,54.62]),Math.min(120,k*.42));
+ for(const n in GROND){const[x,y]=S(GROND[n]);tekst(n,x,y,`italic 500 ${k>70?15:13}px ${F}`,kl.zacht,kl.zee,'center')}
+ zet();c.fillStyle=kl.land;c.fill(land,'evenodd');c.strokeStyle=kl.landlijn;c.lineWidth=.9/k;c.stroke(land);c.restore();
+ for(const dijk of[[[5.02,52.93],[5.05,52.94],[5.335,53.075],[5.4,53.1]],[[5.29,52.7],[5.36,52.63],[5.45,52.55]]]){c.beginPath();dijk.forEach((p,i)=>c[i?'lineTo':'moveTo'](...S(p)));c.strokeStyle=kl.landlijn;c.lineWidth=2;c.stroke()}
+ // havens
+ for(const n in HAVEN){const[x,y]=S(HAVEN[n].p),a=levend().filter(s=>staat(s,T)==='binnen'&&hv(s,T)===n).length;c.beginPath();c.arc(x,y,n==='Urk'?6:4,0,7);c.fillStyle=n==='Urk'?kl.mag:kl.ink;c.fill();c.strokeStyle=kl.land;c.lineWidth=1.5;c.stroke();
+  if(k>58||n==='Urk'){const o=n==='Den Helder'||n==='IJmuiden'?-1:1;tekst(n+(a?` (${a})`:''),x+10*o,y+(n==='Den Helder'?20:5),`${n==='Urk'?750:500} ${n==='Urk'?17:14}px ${F}`,kl.ink,o<0?kl.zee:kl.land,o<0?'right':'left')}}
+ // spoor en verwachte route
+ const lijn=(s,a,b,stip)=>{if(b<=a)return;c.beginPath();c.moveTo(...S(pos(s,a)));for(const q of s.p)if(q[0]>a&&q[0]<b)c.lineTo(...S([q[1],q[2]]));c.lineTo(...S(pos(s,b)));c.setLineDash(stip?[2,6]:[]);c.lineCap='round';c.stroke();c.setLineDash([])};
+ raak=[];
+ for(const s of levend()){const q=staat(s,T);if(q==='binnen')continue;const v=s===sel;c.strokeStyle=v?kl.mag:kl.ink;c.lineWidth=v?2.6:1.3;c.globalAlpha=v?1:sel?.18:.4;
+  const u=laatst(s,T),i=ix(s,T),b=s.log[begin(s,T)][0],kr=q==='thuis'?s.log[i][0]:u;if(v){c.lineWidth=1.2;c.globalAlpha=.55;lijn(s,b,Math.min(u,kr));c.lineWidth=2.6;c.globalAlpha=1;lijn(s,kr,u);if(q==='thuis'&&HAVEN[hv(s,T)]){c.beginPath();naar(pos(s,u),hv(s,T)).forEach((p,i)=>c[i?'lineTo':'moveTo'](...S(p)));c.setLineDash([2,6]);c.stroke();c.setLineDash([])}}else lijn(s,Math.max(b,T-(q==='thuis'?7:3)),u);c.globalAlpha=1}
+ const orde=levend().filter(s=>staat(s,T)!=='binnen').sort((a,b)=>(a===sel)-(b===sel)),bezet=[];
+ for(const s of orde){const u=laatst(s,T),stil=T-u>STIL,p=pos(s,u),n=richt(s,u),[x,y]=S(p),[x2,y2]=S(n),h=Math.atan2(y2-y,x2-x)+Math.PI/2,v=s===sel,f=volg.has(s.id),z=v?1.5:f?1.25:1;
+  c.save();c.translate(x,y);c.rotate(h);c.scale(z,z);c.beginPath();c.moveTo(0,-11);c.bezierCurveTo(5,-6,5,-2,4.5,8);c.lineTo(-4.5,8);c.bezierCurveTo(-5,-2,-5,-6,0,-11);c.fillStyle=stil?kl.zee:v||f?kl.mag:kl.ink;c.fill();c.strokeStyle=stil?(v||f?kl.mag:kl.ink):kl.zee;c.lineWidth=1.5;c.stroke();c.restore();
+  raak.push([s,x,y]);
+  if((k>62||v||f)){const L=[x+13,y-6,52,17];if(v||!bezet.some(b=>Math.abs(b[0]-L[0])<54&&Math.abs(b[1]-L[1])<17)){bezet.push(L);tekst(s.nr,x+13,y+6,`800 ${v?22:18}px "Sofia Sans Extra Condensed","Arial Narrow",sans-serif`,v||f?kl.mag:kl.ink)}}}
+}
+const maat=()=>{const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;kaart.width=W*d;kaart.height=H*d};
+const zoom=(f,x,y)=>{const v=vrij();x??=v.x+v.w/2;y??=v.y+v.h/2;const n=Math.min(1500,Math.max(kmin(),k*f)),a=1/k-1/n;cx+=(x-W/2)*a;cy+=(y-H/2)*a;k=n;teken()};
+const kmin=()=>Math.max(34,W/12);
+const vin=new Map;let bewogen=0;
+kaart.addEventListener('pointerdown',e=>{kaart.setPointerCapture(e.pointerId);vin.set(e.pointerId,[e.clientX,e.clientY]);if(vin.size===1)bewogen=0});
+kaart.addEventListener('pointermove',e=>{const a=vin.get(e.pointerId);if(!a)return;const n=[e.clientX,e.clientY];
+ if(vin.size===2){const o=[...vin].find(v=>v[0]!==e.pointerId)[1],d0=Math.hypot(a[0]-o[0],a[1]-o[1]),d1=Math.hypot(n[0]-o[0],n[1]-o[1]);cx-=(n[0]-a[0])/2/k;cy-=(n[1]-a[1])/2/k;zoom(d1/(d0||1),(n[0]+o[0])/2,(n[1]+o[1])/2);bewogen=99}
+ else{cx-=(n[0]-a[0])/k;cy-=(n[1]-a[1])/k;bewogen+=Math.hypot(n[0]-a[0],n[1]-a[1]);teken()}vin.set(e.pointerId,n)});
+kaart.addEventListener('pointerup',e=>{if(vin.size===1&&bewogen<8){let b=null,m=30;for(const[s,x,y]of raak){const d=Math.hypot(x-e.clientX,y-e.clientY);if(d<m){m=d;b=s}}if(b)kies(b)}vin.delete(e.pointerId)});
+kaart.addEventListener('pointercancel',e=>vin.delete(e.pointerId));
+kaart.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+$('in').onclick=()=>zoom(1.6);$('uit').onclick=()=>zoom(1/1.6);$('heel').onclick=heel;
+
+/* ---- paneel ---- */
+const op=g=>(g==='Friese Front'?'het ':'de ')+g;
+const wat=s=>{const i=ix(s,T),q=s.log[i][1],u=laatst(s,T);
+ if(q==='binnen'){const n=s.log[i+1];return n&&!ECHT?'Vaart uit om '+wanneer(n[0]):i&&s.log[i][0]>0?'Binnen sinds '+wanneer(s.log[i][0]):'Ligt in de haven'}
+ return T-u>STIL?'Laatst gehoord '+wanneer(u):q==='stil'?'Ligt stil':q==='uit'?(s.grond?'Onderweg naar de '+s.grond:'Vaart'):q==='vist'?(s.grond?'Vist op '+op(s.grond):'Aan het vissen'):'Op huis aan'};
+const FIL=[['volg','Ik volg',s=>volg.has(s.id)],['thuis','Op huis aan',s=>staat(s,T)==='thuis'],['zee','Op zee',s=>['uit','vist','stil'].includes(staat(s,T))],['binnen','Binnen',s=>staat(s,T)==='binnen']];
+const LEEG={volg:'Je volgt nog niemand. Open een schip en kies Volgen.',thuis:'Er is nu niemand op weg naar huis. Schuif door de week om te zien wie er keerde.',zee:'Er is nu niemand op zee.',binnen:'Er ligt nu niemand binnen.'};
+let vorig='';
+function lijst(){const L=levend(),n=L.filter(FIL[1][2]).length,z=L.filter(FIL[2][2]).length;
+ $('titel').textContent=`${dag(T)[0].toUpperCase()+dag(T).slice(1)} ${klok(T)}. `+(n?`${aantal(n)} ${n===1?'schip is':'schepen zijn'} op huis aan`:z?`${aantal(z)} ${z===1?'schip':'schepen'} op zee`:L.length?'Iedereen is binnen':'Nog geen schepen gehoord');
+ $('tijd').value=T;$('tijd').setAttribute('aria-valuetext',dag(T)+' '+klok(T));
+ const q=$('zoek').value.trim().toLowerCase().replace(/\s/g,''),f=FIL.find(f=>f[0]===keus);
+ const r=L.filter(s=>q?(s.nr+s.naam).toLowerCase().replace(/\s/g,'').includes(q):f[2](s)).sort((a,b)=>(aank(a,T)??999)-(aank(b,T)??999)||a.nr.localeCompare(b.nr,'nl',{numeric:true}));
+ const h=r.map(s=>{const a=aank(s,T),w=hv(s,T);return`<button class="schip" data-s="${s.id}"><span class="boeg reg" style="background:${s.kleur}">${veilig(s.nr)}</span><span><b>${veilig(s.naam||s.nr)}</b><small>${wat(s)}</small></span><span class="aan t">${a!=null?`<b>${wanneer(a)}</b><small>${w}</small>`:`<small>${staat(s,T)==='binnen'?w:''}</small>`}</span></button>`}).join('')||`<p class="leeg">${q?'Geen schip gevonden met dat nummer of die naam.':!L.length&&ECHT?'De server luistert. Zodra een Urker schip wordt gehoord, verschijnt het hier.':LEEG[keus]}</p>`;
+ if(h!==vorig){$('rijen').innerHTML=h;vorig=h}
+ const kh=FIL.map(f=>`<button data-k="${f[0]}" aria-pressed="${!q&&f[0]===keus}">${f[1]} <span class="t">${L.filter(f[2]).length}</span></button>`).join('');if($('keus').dataset.h!==kh){$('keus').innerHTML=kh;$('keus').dataset.h=kh}}
+const plaat=s=>`<svg viewBox="0 0 400 186" role="img" aria-label="Tekening van de ${veilig(s.nr)}">
+<rect width="400" height="186" fill="var(--ondiep)"/><path d="M0 128q50-9 100 0t100 0 100 0 100 0v58H0z" fill="var(--zee)" opacity=".55"/>
+<g fill="none" stroke="#24343b" stroke-width="3.500" stroke-linecap="round"><path d="M188 96V20M172 96l16-70 16 70M188 24 92 34M188 24l92 10"/><path d="M188 20 72 82M188 20l130 60" stroke-width="1"/><path d="M92 34v44M280 34v40" stroke-width="1"/></g>
+<path d="M82 78h22v14H82zM270 74h20v13h-20z" fill="#d79a21"/><path d="M92 78v14h12V78zM280 74v13h10V74z" fill="#a8741a"/>
+<path d="M214 98V62h52l7 36z" fill="#f7f7f2"/><path d="M214 98V62h12v36z" fill="#cfd8d8"/><path d="M220 62V44h40l6 18z" fill="#f7f7f2"/><path d="M220 62V44h9v18z" fill="#cfd8d8"/><path d="M233 48h7v9h-7zM243 48h7v9h-7zM253 48h5l3 9h-8z" fill="#203b47"/><path d="M216 41h47l3 4h-50z" fill="${s.kleur}"/><path d="M240 41V22M236 28h10" stroke="#24343b" stroke-width="2"/><circle cx="234" cy="78" r="4" fill="#203b47"/><circle cx="250" cy="78" r="4" fill="#203b47"/>
+<path d="M118 98a15 15 0 0 1 30 0z" fill="#2d7f6b"/><path d="M128 98a15 15 0 0 1 8-14 15 15 0 0 1 12 14z" fill="#22604f"/>
+<path d="M44 92 200 97c50 0 90-10 146-33-7 28-18 54-33 82H58c-9-16-13-34-14-54z" fill="${s.kleur}"/>
+<path d="M49 120c90 8 190 6 276 0-4 9-8 17-12 26H58c-4-8-7-17-9-26z" fill="#000" opacity=".2"/><path d="M54 138h263l-4 12H60z" fill="#9c2f28"/>
+<path d="M44 92 200 97c50 0 90-10 146-33" fill="none" stroke="#fff" stroke-width="3.500"/>
+<text x="262" y="121" fill="#fff" font-family="Sofia Sans Extra Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="30" text-anchor="middle" transform="rotate(-5 262 118)">${veilig(s.nr)}</text><text x="60" y="114" fill="#fff" font-family="Sofia Sans,sans-serif" font-weight="650" font-size="11">URK</text>
+<path d="M0 146q25-10 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v40H0z" fill="var(--zee)"/><path d="M30 160q18-6 36 0t36 0M210 166q18-6 36 0t36 0M330 158q14-5 28 0" fill="none" stroke="var(--ondiep)" stroke-width="3" stroke-linecap="round"/></svg>`;
+const duwtje=()=>{if(!ECHT)return'';const app=matchMedia('(display-mode:standalone)').matches||navigator.standalone,ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(ios&&!app)return'<p class="duw">Op een iPhone krijg je alleen seintjes als Binnengaats op je beginscherm staat. Kies in Safari Deel en dan Zet op beginscherm.</p>';
+ if(!('PushManager'in window)||!('Notification'in window))return'<p class="duw">Deze browser kan geen meldingen ontvangen.</p>';
+ if(Notification.permission==='denied')return'<p class="duw">Meldingen staan uit voor Binnengaats. Zet ze aan in de instellingen van je telefoon.</p>';
+ return Notification.permission==='granted'?'':'<div class="duw">Seintjes komen binnen als melding op je telefoon.<button class="volg" id="melden">Zet meldingen aan</button></div>'};
+function een(){const s=sel;if(!s)return;const i=ix(s,T),q=s.log[i][1],w=hv(s,T),H=HAVEN[w],a=q==='binnen'?(i?s.log[i][0]:null):aank(s,T),se=seinen(s);
+ let blok='';if(a!=null&&H&&(q==='thuis'||T-a<14)){const th=a+(H.rij?1+H.rij:.25);
+  blok=`<div class="thuis"><strong class="t">${klok(th)}</strong><span>${T>th?'Thuis op Urk':'Rond deze tijd thuis op Urk'}, ${dag(th)}</span><small>${H.rij?`1 uur lossen en ${duur(H.rij)} rijden vanaf ${w}`:`De ${veilig(s.nr)} meert af op Urk zelf`}</small></div>`}
+ else blok=`<div class="thuis"><span>${q==='binnen'?'Ligt '+(w?te(w):'in de haven'):'De thuiskomst is nog niet bekend'}</span>${q==='binnen'?'':'<small style="grid-column:1/-1">Zodra hij op huis aan gaat, zie je hier hoe laat hij thuis kan zijn.</small>'}</div>`;
+ const b=begin(s,T),st=[];if(i>b||q!=='binnen'){for(let k=b;k<=i;k++){const[t,n,h]=s.log[k];if(k&&n==='uit'&&k===b)st.push([t,'Uit '+(hv(s,s.log[k-1][0])||'de haven')]);else if(n==='vist'&&!st.some(x=>x[2]))st.push([t,'Netten uit'+(s.grond?' op '+op(s.grond):''),1]);else if(n==='thuis'&&(k===i||s.log[k+1][1]==='binnen'))st.push([t,'Op huis aan']);else if(n==='binnen'&&k)st.push([t,'Aan de kade '+te(h)])}
+  if(q==='thuis'&&a!=null)st.push([a,'Verwacht '+te(w)])}
+ $('een').innerHTML=`<button class="terug" id="terug"><svg viewBox="0 0 16 16"><path d="M10 2 4 8l6 6"/></svg>Alle schepen</button><div class="plaat">${plaat(s)}</div>
+<div class="naam"><div><h2>${veilig(s.naam||s.nr)}</h2><p>${[wat(s),[s.tuig,s.len?s.len+' meter':'',ECHT&&q!=='binnen'&&T>MAX-.1&&s.sog?s.sog+' knopen':''].filter(Boolean).join(', ')].filter(Boolean).join('. ')}</p></div><button class="volg" id="volg" aria-pressed="${volg.has(s.id)}">${volg.has(s.id)?'Volg je':'Volgen'}</button></div>${blok}
+${s.vaag&&q!=='binnen'?'<p class="duw">Ver op zee tonen we de plek bij benadering. Zo blijft de visgrond van de schipper.</p>':''}
+${st.length?`<ol class="reis">${st.map(([t,o])=>`<li class="${T>=t?'was':''}"><span class="t">${kort(t)} ${klok(t)}</span><i></i><span>${o}</span></li>`).join('')}</ol>`:''}
+<h3>Geef me een seintje</h3>${duwtje()}${SEIN.map(([k,o])=>`<label class="sein" for="s-${k}">${o}<input type="checkbox" id="s-${k}" data-sein="${k}" ${volg.has(s.id)&&se[k]?'checked':''}></label>`).join('')}`}
+const blad=h=>{hoogte=h;$('blad').style.setProperty('--h',h+'%')};
+function kies(s){sel=s;$('lijst').hidden=!!s;$('een').hidden=!s;$('rol').scrollTop=0;if(s){stop();een();if(hoogte<30)blad(54);const q=staat(s,T);const p=pos(s,T),h=HAVEN[hv(s,T)];pas(q==='binnen'?[[p[0]-.5,p[1]-.3],[p[0]+.5,p[1]+.3]]:[p,...(q==='thuis'&&h?[h.p]:[]),HAVEN.Urk.p],50)}else{if(hoogte>60)blad(54);lijst();heel()}}
+const alles=()=>{sel?een():lijst();teken()};
+$('rijen').onclick=e=>{const b=e.target.closest('[data-s]');if(b)kies(VLOOT.find(s=>s.id===b.dataset.s))};
+$('keus').onclick=e=>{const b=e.target.closest('[data-k]');if(b){keus=b.dataset.k;$('zoek').value='';lijst()}};
+$('zoek').oninput=()=>lijst();
+$('een').onclick=e=>{if(e.target.closest('#terug'))kies(null);else if(e.target.closest('#volg')){volg.has(sel.id)?volg.delete(sel.id):volg.add(sel.id);bewaar();een();$('volg').focus();teken();geefDoor()}else if(e.target.closest('#melden'))meldAan()};
+$('een').onchange=e=>{const i=e.target.dataset.sein;if(i){if(e.target.checked&&!volg.has(sel.id))sein[sel.id]={keer:false,uur:false,kade:false};seinen(sel)[i]=e.target.checked;if(e.target.checked&&!volg.has(sel.id)){volg.add(sel.id);een();$('s-'+i).focus();teken()}bewaar();geefDoor()}};
+
+/* week */
+function week(){const n=SPAN,m=Math.max(1,VLOOT.length),y=a=>58-a/m*50;let zee='M0 58',th='M0 58';for(let i=0;i<=Math.min(n,MAX);i++){const q=VLOOT.filter(s=>s.log[0][0]<=i).map(s=>staat(s,i));zee+=`L${i} ${y(q.filter(x=>x!=='binnen').length)}`;th+=`L${i} ${y(q.filter(x=>x==='thuis').length)}`}
+const e=Math.floor(Math.min(n,MAX));$('tijd').max=SPAN;$('golf').setAttribute('viewBox',`0 0 ${n} 58`);$('golf').innerHTML=`<path d="M0 57H${n}V58H0z" fill="var(--lijn)"/><path d="${zee}L${e} 58z" fill="var(--ondiep)"/><path d="${th}L${e} 58z" fill="var(--mag)" opacity=".55"/>`;
+let g='',d='';for(let x=0;x<n;x+=24){if(x)g+=`<path d="M${x} 0V58" stroke="var(--vlak)" stroke-width="1.500" vector-effect="non-scaling-stroke"/>`;d+=`<span class="dag" style="left:${(x+Math.min(12,(n-x)/2))/n*100}%">${kort(x)}</span>`}$('golf').innerHTML+=g;$('dagen').innerHTML=d}
+const IC={p:'<svg viewBox="0 0 18 18"><path d="M4 1.500v15l12-7.500z"/></svg>',s:'<svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>'};
+let toen=0,weg;
+const meld=(s,tx,t)=>{$('bericht').innerHTML=`<span class="reg">${veilig(s.nr)}</span><span>${tx}<small>${dag(t)} ${klok(t)}</small></span>`;$('bericht').classList.add('op');clearTimeout(weg);weg=setTimeout(()=>$('bericht').classList.remove('op'),2600)};
+function stap(nu){if(!speelt)return;const oud=T;T=Math.min(MAX,T+Math.min(60,nu-toen)/1000*2.6);toen=nu;
+ for(const s of VLOOT)if(volg.has(s.id)){const w=seinen(s);for(const[t,n,h]of s.log)if(t>oud&&t<=T){if(n==='thuis'&&w.keer)meld(s,`${veilig(s.naam||s.nr)} gaat op huis aan`,t);if(n==='binnen'&&w.kade)meld(s,`${veilig(s.naam||s.nr)} is binnengaats`,t)}else if(n==='binnen'&&w.uur&&t-1>oud&&t-1<=T&&staat(s,T)==='thuis')meld(s,`${veilig(s.naam||s.nr)} is over een uur ${te(h)}`,t-1)}
+ lijst();teken();T>=MAX?stop():requestAnimationFrame(stap)}
+function stop(){speelt=false;$('speel').innerHTML=IC.p;$('speel').setAttribute('aria-label','Week afspelen')}
+$('speel').onclick=()=>{if(speelt)return stop();if(T>=MAX-.1)T=0;speelt=true;$('speel').innerHTML=IC.s;$('speel').setAttribute('aria-label','Pauzeren');toen=performance.now();requestAnimationFrame(stap)};
+$('tijd').oninput=e=>{stop();T=Math.min(MAX,+e.target.value);if(T>=MAX-.2)T=MAX;lijst();teken()};
+
+/* paneel slepen */
+{let y0=null,h0,bew;const g=$('greep');g.onpointerdown=e=>{y0=e.clientY;h0=hoogte;bew=0;g.setPointerCapture(e.pointerId);$('blad').classList.add('sleept')};
+g.onpointermove=e=>{if(y0==null)return;bew=Math.max(bew,Math.abs(e.clientY-y0));blad(Math.max(16,Math.min(90,h0+(y0-e.clientY)/innerHeight*100)))};
+g.onpointerup=g.onpointercancel=()=>{if(y0==null)return;y0=null;$('blad').classList.remove('sleept');if(bew>=5)blad([18,54,90].reduce((a,b)=>Math.abs(b-hoogte)<Math.abs(a-hoogte)?b:a))};
+g.onclick=()=>{if(!(bew>=5))blad(hoogte>=80?54:hoogte<40?54:90);bew=0}}
+
+/* echte vloot ophalen */
+let stempel=0,sleutel='',haalt=false;
+const uur=ms=>(ms-NUL)/36e5;
+function neem(d,eerst){const oudNul=NUL,vast=T>=MAX-.01||eerst,mid=new Date(d.nu);mid.setHours(0,0,0,0);mid.setDate(mid.getDate()-6);NUL=mid.getTime();D0=(mid.getDay()+6)%7;SPAN=168;MAX=uur(d.nu);
+ const sch=(NUL-oudNul)/36e5;if(!eerst&&sch){T-=sch;for(const s of VLOOT)for(const q of s.p)q[0]-=sch}
+ const oud=new Map(VLOOT.map(s=>[s.id,s]));
+ VLOOT=d.schepen.map(e=>{const s=oud.get(String(e.mmsi))||{id:String(e.mmsi),p:[]};if(s.los)s.p.pop();Object.assign(s,{nr:e.nr,naam:e.naam,kleur:e.kleur,len:e.lengte,sog:e.sog,vaag:e.ongeveer,eta:e.eta?uur(e.eta):null,log:(e.log.length?e.log:[[e.t,'uit','']]).map(l=>[uur(l[0]),l[1],l[2]])});
+  for(const q of e.spoor)s.p.push([uur(q[0]),q[1],q[2]]);const t=uur(e.t);s.los=!s.p.length||t>s.p[s.p.length-1][0];if(s.los)s.p.push([t,e.lon,e.lat]);return s});
+ for(const e of d.schepen)for(const q of e.spoor)if(q[0]>stempel)stempel=q[0];
+ if(sel)sel=VLOOT.find(s=>s.id===sel.id)||null;if(vast)T=MAX;if(d.sleutel)sleutel=d.sleutel}
+async function haal(eerst){if(haalt)return;haalt=true;try{const r=await fetch('api/vloot'+(eerst?'':'?sinds='+stempel),{cache:'no-store'});if(!r.ok)throw 0;neem(await r.json(),eerst);$('bijschrift').textContent='';if(!eerst){week();if(!speelt){if(sel&&T>=MAX-.01&&!$('een').contains(document.activeElement))een();lijst();teken()}}return true}catch(e){$('bijschrift').textContent='Geen verbinding. We proberen het zo opnieuw.';return false}finally{haalt=false}}
+
+/* meldingen */
+const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function geefDoor(nieuw){if(!ECHT||!('serviceWorker'in navigator)||!('PushManager'in window)||Notification.permission!=='granted')return;
+ const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){if(!sleutel)return;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(sleutel)})}
+ const v={};for(const i of volg)v[i]=sein[i]||{keer:true,uur:true,kade:true};
+ const r=await fetch('api/seintjes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub,volg:v})});if(!r.ok)throw Error('niet bewaard')}
+async function meldAan(){try{if(await Notification.requestPermission()==='granted'){if(sel&&!volg.has(sel.id)){volg.add(sel.id);bewaar()}await geefDoor()}een();teken()}catch(e){$('bericht').innerHTML='<span>Meldingen aanzetten lukte niet. Probeer het nog eens.</span>';$('bericht').classList.add('op');clearTimeout(weg);weg=setTimeout(()=>$('bericht').classList.remove('op'),4000)}}
+
+async function start(){kleuren();maat();stop();blad(54);
+ if(ECHT){$('bron').innerHTML='Posities: <a href="https://openwaters.io/ais/">Open Waters AIS</a> en de vrijwilligers daarachter (<a href="https://openwaters.io/ais/faq/license/">licenties</a>), onder meer ODbL. Bevat gegevens van Kystverket (NLOD), Fintraffic / digitraffic.fi (CC BY 4.0) en AISHub contributors. Kustlijn: GSHHG. Niet voor navigatie.';
+  MAX=SPAN=168;kies(null);$('titel').textContent='De vloot wordt opgehaald';while(!await haal(true))await new Promise(r=>setTimeout(r,5000));
+  week();if(!VLOOT.some(FIL[1][2]))keus=volg.size?'volg':VLOOT.some(FIL[2][2])?'zee':'binnen';const s=VLOOT.find(s=>s.id===location.hash.slice(1));kies(s||null);
+  setInterval(()=>{if(!document.hidden)haal()},45e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)haal()});
+  if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').then(()=>geefDoor()).catch(()=>{})}
+ }else{$('bijschrift').textContent='Voorbeeldweek met verzonnen schepen en posities';VLOOT=voorbeeld();week();kies(null)}}
+start();
+let br=innerWidth;addEventListener('resize',()=>{maat();innerWidth!==br?(br=innerWidth,heel()):teken()});
+const hm=()=>{kleuren();teken()};new MutationObserver(hm).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',hm);
+document.fonts?.ready.then(teken);Promise.all(['800 18px "Sofia Sans Extra Condensed"','500 14px "Sofia Sans"'].map(f=>document.fonts?.load(f))).then(teken).catch(()=>{});
+}</script></body></html>

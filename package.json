@@ -1,0 +1,1 @@
+{"name":"binnengaats","version":"1.0.0","private":true,"description":"Volg de Urker vloot tot hij binnengaats is","main":"server.js","scripts":{"start":"node server.js","test":"node --test","proef":"node proef.js"},"engines":{"node":">=20"},"dependencies":{"web-push":"^4.0.0"}}
